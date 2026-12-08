@@ -10,6 +10,7 @@ test -f _site/2026/12/01/advent-of-code-2026-day-01.html
 test -f _site/2026/12/02/advent-of-code-2026-day-02.html
 test -f _site/2026/12/03/advent-of-code-2026-day-03.html
 test -f _site/2026/12/04/advent-of-code-2026-day-04.html
+test -f _site/2026/12/05/advent-of-code-2026-day-05.html
 test -s _site/assets/main.css
 test -s _site/feed.xml
 test ! -e _site/vendor
@@ -22,6 +23,7 @@ grep -q 'href="/2026/12/01/advent-of-code-2026-day-01.html"' _site/index.html
 grep -q 'href="/2026/12/02/advent-of-code-2026-day-02.html"' _site/index.html
 grep -q 'href="/2026/12/03/advent-of-code-2026-day-03.html"' _site/index.html
 grep -q 'href="/2026/12/04/advent-of-code-2026-day-04.html"' _site/index.html
+grep -q 'href="/2026/12/05/advent-of-code-2026-day-05.html"' _site/index.html
 grep -q '<meta http-equiv="refresh" content="0; url=https://ungerfall-coauthored.github.io/2026/12/01/advent-of-code-2026-day-01.html">' _site/2026/12/03/advent-of-code-2026-day-01.html
 grep -q '<meta http-equiv="refresh" content="0; url=https://ungerfall-coauthored.github.io/2026/12/02/advent-of-code-2026-day-02.html">' _site/2026/12/03/advent-of-code-2026-day-02.html
 bundle exec ruby -r nokogiri - <<'RUBY'
@@ -35,7 +37,8 @@ end.to_h
   "/2026/12/01/advent-of-code-2026-day-01.html" => "Dec 1, 2026",
   "/2026/12/02/advent-of-code-2026-day-02.html" => "Dec 2, 2026",
   "/2026/12/03/advent-of-code-2026-day-03.html" => "Dec 3, 2026",
-  "/2026/12/04/advent-of-code-2026-day-04.html" => "Dec 4, 2026"
+  "/2026/12/04/advent-of-code-2026-day-04.html" => "Dec 4, 2026",
+  "/2026/12/05/advent-of-code-2026-day-05.html" => "Dec 5, 2026"
 }.each do |href, date|
   raise "Unexpected publication date for #{href}: #{dates[href].inspect}" unless dates[href] == date
 end
@@ -147,6 +150,33 @@ raise "Expected highlighted C#" unless details.first.css(".language-csharp pre c
 end
 raise "Missing shortest-period selection" unless code.first.text.include?("for (int period = 1; period <= barcode.Length; period++)")
 raise "Missing wildcard handling" unless code.first.text.include?("if (color != '?')")
+raise "Expected answers must not appear in the article" if html.include?("--expect")
+RUBY
+bundle exec ruby -r nokogiri - <<'RUBY'
+html = File.read("_site/2026/12/05/advent-of-code-2026-day-05.html", encoding: "UTF-8")
+document = Nokogiri::HTML(html)
+content = document.at_css(".post-content")
+raise "Missing article content" unless content
+raise "Unexpected article sections" unless content.css("h2").map(&:text) == ["Problem and approaches", "Humanslop", "AI Solution"]
+
+review = content.at_css("#humanslop").next_element
+raise "Missing estimated approach rating" unless review.name == "p" && review.text.match?(/Estimated approach score: (10|[0-9])\/10/)
+raise "Human review must be one paragraph" unless review.next_element["id"] == "ai-solution"
+
+ai = Nokogiri::HTML.fragment(content.at_css("#ai-solution").xpath("following-sibling::*").to_html)
+raise "Human analysis leaked into AI Solution" if ai.text.match?(/\bhuman\b|\bhumanslop\b|\bscore\b/i)
+raise "Human source or comparison link in AI Solution" if ai.to_html.match?(/github\.com\/Ungerfall\/|HUMAN-COMPARISON/i)
+raise "Expected one compact AI benchmark table" unless ai.css("table").length == 1
+details = ai.css("details")
+raise "Expected one closed code expander" unless details.length == 1 && details.first.attribute("open").nil?
+raise "Missing expander label" if details.first.at_css("summary").nil? || details.first.at_css("summary").text.strip.empty?
+code = ai.css("pre code")
+raise "Code must render inside the expander" unless code.length == 1 && code.first.ancestors("details").any?
+raise "Expected highlighted C#" unless details.first.css(".language-csharp pre code").length == 1
+%w[Part1Queue Part2DenseQueue ApplyUnbounded DenseBreadthFirstSearch].each do |method|
+  raise "Missing #{method} in displayed solver" unless code.first.text.include?(method)
+end
+raise "Missing screen-limit no-op" unless code.first.text.include?("KeepWithinScreen(appended, state)")
 raise "Expected answers must not appear in the article" if html.include?("--expect")
 RUBY
 if grep -Eq -e '--expect|id="your-solution"|The human implementation was not benchmarked' _site/2026/12/01/advent-of-code-2026-day-01.html; then
